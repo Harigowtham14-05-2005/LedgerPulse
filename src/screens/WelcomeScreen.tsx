@@ -42,7 +42,7 @@ export const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
           <View style={styles.logoBox}>
             <Ionicons name="pulse" size={34} color="#34D399" />
           </View>
-          <Text style={styles.title}>LedgerPulse</Text>
+          <Text style={styles.title} accessibilityRole="header">LedgerPulse</Text>
           <Text style={styles.subtitle}>
             Unified Finance OS for{'\n'}Personal, Family & MSME
           </Text>

@@ -1,5 +1,6 @@
 import base64
 import json
+import logging
 import os
 import platform
 import re
@@ -66,7 +67,8 @@ def _try_ollama_vision(image_base64: str) -> Optional[Dict[str, Any]]:
                 "engine": f"Ollama ({vision_model})",
                 "raw_text": raw,
             }
-    except Exception:
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        logging.debug("Ollama vision unavailable: %s", exc)
         return None
 
 

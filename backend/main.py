@@ -1,3 +1,5 @@
+"""LedgerPulse FastAPI backend with scikit-learn ML, Receipt OCR, and Supabase sync."""
+
 import json
 import logging
 import os

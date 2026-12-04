@@ -8,20 +8,40 @@ export interface LocalSettings {
   duplicateGuardEnabled: boolean;
 }
 
-// Dynamically load expo-sqlite only on native iOS/Android so web preview stays safe
-let dbInstance: any = null;
+type SqlParam = string | number | null;
 
-const getDb = () => {
+interface SqliteDatabase {
+  execSync: (sql: string) => void;
+  runSync: (sql: string, params?: SqlParam[]) => void;
+  getFirstSync: <T>(sql: string, params?: SqlParam[]) => T | null;
+  getAllSync: <T>(sql: string, params?: SqlParam[]) => T[];
+}
+
+type SqlRow = Record<string, unknown>;
+
+const logDbError = (op: string, err: unknown): void => {
+  if (process.env.NODE_ENV !== 'test') {
+    console.warn(`[sqliteOutbox] ${op} failed:`, err);
+  }
+};
+
+// Dynamically load expo-sqlite only on native iOS/Android so web preview stays safe
+let dbInstance: SqliteDatabase | null = null;
+
+const getDb = (): SqliteDatabase | null => {
   if (Platform.OS === 'web') return null;
   if (dbInstance) return dbInstance;
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const SQLite = require('expo-sqlite');
+    const SQLite = require('expo-sqlite') as {
+      openDatabaseSync?: (name: string) => SqliteDatabase;
+    };
     if (typeof SQLite.openDatabaseSync === 'function') {
       dbInstance = SQLite.openDatabaseSync('ledgerpulse_local.db');
       return dbInstance;
     }
-  } catch {
+  } catch (err: unknown) {
+    logDbError('openDatabaseSync', err);
     return null;
   }
   return null;
@@ -145,7 +165,9 @@ export const loadLocalTransactions = (): Transaction[] | null => {
   const db = getDb();
   if (!db) return null;
   try {
-    const rows = db.getAllSync('SELECT * FROM local_transactions ORDER BY rowid DESC') as any[];
+    const rows = db.getAllSync<SqlRow>(
+      'SELECT * FROM local_transactions ORDER BY rowid DESC'
+    );
     return rows.map((r) => ({
       id: String(r.id),
       uuid: String(r.uuid),
@@ -225,7 +247,9 @@ export const loadLocalOutbox = (): OutboxItem[] | null => {
   const db = getDb();
   if (!db) return null;
   try {
-    const rows = db.getAllSync('SELECT * FROM outbox_queue ORDER BY rowid DESC') as any[];
+    const rows = db.getAllSync<SqlRow>(
+      'SELECT * FROM outbox_queue ORDER BY rowid DESC'
+    );
     return rows.map((r) => ({
       id: String(r.id),
       uuid: String(r.uuid),
@@ -385,7 +409,9 @@ export const loadLocalBudgets = (): Budget[] | null => {
   const db = getDb();
   if (!db) return null;
   try {
-    const rows = db.getAllSync('SELECT * FROM local_budgets ORDER BY rowid DESC') as any[];
+    const rows = db.getAllSync<SqlRow>(
+      'SELECT * FROM local_budgets ORDER BY rowid DESC'
+    );
     return rows.map((r) => ({
       id: String(r.id),
       tier: r.tier as Tier,
@@ -424,7 +450,9 @@ export const loadLocalSavingsGoals = (): SavingsGoal[] | null => {
   const db = getDb();
   if (!db) return null;
   try {
-    const rows = db.getAllSync('SELECT * FROM local_savings_goals ORDER BY rowid DESC') as any[];
+    const rows = db.getAllSync<SqlRow>(
+      'SELECT * FROM local_savings_goals ORDER BY rowid DESC'
+    );
     return rows.map((r) => ({
       id: String(r.id),
       title: String(r.title),

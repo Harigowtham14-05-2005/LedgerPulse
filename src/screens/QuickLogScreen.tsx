@@ -521,8 +521,12 @@ export const QuickLogScreen: React.FC = () => {
       <Modal visible={qrModalOpen} animationType="slide">
         <SafeAreaView style={styles.qrModalSafe}>
           <View style={styles.qrHeader}>
-            <Text style={styles.qrTitle}>Scan Indian UPI QR</Text>
-            <TouchableOpacity onPress={() => setQrModalOpen(false)}>
+            <Text style={styles.qrTitle} accessibilityRole="header">Scan Indian UPI QR</Text>
+            <TouchableOpacity
+              onPress={() => setQrModalOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Close QR scanner"
+            >
               <Ionicons name="close" size={26} color={COLORS.textInverse} />
             </TouchableOpacity>
           </View>
@@ -556,11 +560,14 @@ export const QuickLogScreen: React.FC = () => {
               numberOfLines={4}
               placeholder="Paste SMS or UPI receipt text here..."
               placeholderTextColor={COLORS.textMuted}
+              accessibilityLabel="Paste bank or UPI SMS text"
             />
             <View style={styles.smsActions}>
               <TouchableOpacity
                 style={styles.smsCancel}
                 onPress={() => setSmsModalOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel SMS paste"
               >
                 <Text style={styles.smsCancelText}>Cancel</Text>
               </TouchableOpacity>
@@ -568,6 +575,8 @@ export const QuickLogScreen: React.FC = () => {
                 style={styles.smsSubmit}
                 onPress={() => void handleParseSms()}
                 disabled={autoCaptureBusy}
+                accessibilityRole="button"
+                accessibilityLabel="Auto-fill form from SMS"
               >
                 {autoCaptureBusy ? (
                   <ActivityIndicator color={COLORS.textInverse} />

@@ -107,7 +107,7 @@ export const WorkspaceSetupScreen: React.FC<Props> = ({ navigation }) => {
         </TouchableOpacity>
 
         <Text style={styles.stepLabel}>STEP 1 OF 2 • WORKSPACE SETUP</Text>
-        <Text style={styles.heading}>Choose Your Starting Mode</Text>
+        <Text style={styles.heading} accessibilityRole="header">Choose Your Starting Mode</Text>
         <Text style={styles.subheading}>
           All 3 tiers share one immutable double-entry ledger with role-scoped permissions.
         </Text>

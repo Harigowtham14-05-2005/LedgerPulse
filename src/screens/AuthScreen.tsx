@@ -142,7 +142,7 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
                 color="#34D399"
               />
             </View>
-            <Text style={styles.title}>
+            <Text style={styles.title} accessibilityRole="header">
               {awaitingVerification
                 ? 'Verify Your Email'
                 : mode === 'signup'
