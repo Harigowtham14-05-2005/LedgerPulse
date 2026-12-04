@@ -100,7 +100,9 @@ export type RootStackParamList = {
   Welcome: undefined;
   Auth: { initialMode?: 'signin' | 'signup' } | undefined;
   WorkspaceSetup: undefined;
-  MainTabs: undefined;
+  MainTabs:
+    | { screen?: keyof MainTabParamList; params?: { presetTier?: Tier } }
+    | undefined;
   FamilyGate: undefined;
   MsmeCashFlow: undefined;
   Forecast: undefined;

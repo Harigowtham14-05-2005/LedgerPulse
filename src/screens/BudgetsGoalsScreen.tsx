@@ -104,7 +104,9 @@ export const BudgetsGoalsScreen: React.FC<Props> = ({ navigation }) => {
           <Ionicons name="chevron-back" size={20} color={COLORS.textPrimary} />
           <Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
-        <Text style={styles.topTitle}>Budgets, Goals & Insights</Text>
+        <Text style={styles.topTitle} accessibilityRole="header">
+          Budgets, Goals & Insights
+        </Text>
         <View style={{ width: 56 }} />
       </View>
 

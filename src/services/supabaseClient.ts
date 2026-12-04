@@ -41,7 +41,9 @@ export const getSupabaseClient = (): SupabaseClient | null => {
   return client;
 };
 
-const mapTxRow = (row: Record<string, any>): Transaction => ({
+type SupabaseRow = Record<string, unknown>;
+
+const mapTxRow = (row: SupabaseRow): Transaction => ({
   id: String(row.id),
   uuid: String(row.uuid),
   tier: row.tier as Tier,
@@ -127,7 +129,7 @@ export const supabaseService = {
         .eq('user_id', userId)
         .order('created_at', { ascending: false });
       if (error || !data) return null;
-      return data.map((r: Record<string, any>) => ({
+      return data.map((r: SupabaseRow) => ({
         id: String(r.id),
         teenName: String(r.teen_name),
         merchant: String(r.merchant),
@@ -196,7 +198,7 @@ export const supabaseService = {
         .eq('user_id', userId)
         .order('created_at', { ascending: false });
       if (error || !data) return null;
-      return data.map((a: Record<string, any>) => ({
+      return data.map((a: SupabaseRow) => ({
         id: String(a.id),
         kind: a.kind as AnomalyAlert['kind'],
         title: String(a.title),
@@ -292,8 +294,9 @@ export const supabaseService = {
         user: profile,
         needsEmailConfirm: !data.session,
       };
-    } catch (e: any) {
-      return { user: null, error: e?.message ?? 'Unexpected sign up error.' };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unexpected sign up error.';
+      return { user: null, error: message };
     }
   },
 
@@ -328,8 +331,9 @@ export const supabaseService = {
       };
       await this.upsertUserProfile(fallbackProfile);
       return { user: fallbackProfile };
-    } catch (e: any) {
-      return { user: null, error: e?.message ?? 'Unexpected sign in error.' };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unexpected sign in error.';
+      return { user: null, error: message };
     }
   },
 
@@ -353,8 +357,9 @@ export const supabaseService = {
       });
       if (error) return { error: error.message };
       return {};
-    } catch (e: any) {
-      return { error: e?.message ?? 'Could not resend verification email.' };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Could not resend verification email.';
+      return { error: message };
     }
   },
 
@@ -444,7 +449,7 @@ export const supabaseService = {
         .eq('user_id', userId)
         .order('created_at', { ascending: false });
       if (error || !data) return null;
-      return data.map((b: Record<string, any>) => ({
+      return data.map((b: SupabaseRow) => ({
         id: String(b.id),
         tier: b.tier as Tier,
         category: String(b.category),
@@ -496,7 +501,7 @@ export const supabaseService = {
         .eq('user_id', userId)
         .order('created_at', { ascending: false });
       if (error || !data) return null;
-      return data.map((g: Record<string, any>) => ({
+      return data.map((g: SupabaseRow) => ({
         id: String(g.id),
         title: String(g.title),
         tier: g.tier as Tier,

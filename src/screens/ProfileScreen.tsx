@@ -117,7 +117,9 @@ export const ProfileScreen: React.FC<Props> = ({ navigation }) => {
           <Ionicons name="chevron-back" size={20} color={COLORS.textPrimary} />
           <Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
-        <Text style={styles.topTitle}>User Profile</Text>
+        <Text style={styles.topTitle} accessibilityRole="header">
+          User Profile
+        </Text>
         <View style={{ width: 56 }} />
       </View>
 

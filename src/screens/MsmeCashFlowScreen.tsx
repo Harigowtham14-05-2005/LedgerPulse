@@ -44,7 +44,7 @@ export const MsmeCashFlowScreen: React.FC<Props> = ({ navigation }) => {
     navigation.navigate('MainTabs', {
       screen: 'Log',
       params: { presetTier: 'msme' },
-    } as any);
+    });
   };
 
   const netToday = msmeDailySales - msmeStockRestock;

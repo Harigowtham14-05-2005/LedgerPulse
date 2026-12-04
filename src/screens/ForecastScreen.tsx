@@ -44,7 +44,9 @@ export const ForecastScreen: React.FC<Props> = ({ navigation }) => {
           <Ionicons name="chevron-back" size={20} color={COLORS.textPrimary} />
           <Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
-        <Text style={styles.topTitle}>30-Day Cash-Flow Forecast</Text>
+        <Text style={styles.topTitle} accessibilityRole="header">
+          30-Day Cash-Flow Forecast
+        </Text>
         <View style={{ width: 52 }} />
       </View>
 

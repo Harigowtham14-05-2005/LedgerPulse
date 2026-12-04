@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatINR } from '../theme/theme.ts';
+import {
+  buildLocalForecast,
+  computeFinancialInsights,
+  generateUUIDv4,
+  mlAutoTag,
+} from '../utils/ledgerAnalytics.ts';
 import { parseIndianBankSms } from '../utils/smsParser.ts';
 import { parseUpiQrPayload } from '../utils/upiParser.ts';
 
@@ -52,4 +58,61 @@ test('parseUpiQrPayload handles UPI QR without amount and parseIndianBankSms han
   assert.equal(noAmt.merchant, 'Kirana Mart');
   assert.equal(noAmt.amount, undefined);
   assert.equal(parseIndianBankSms(''), null);
+});
+
+test('generateUUIDv4 produces valid UUIDv4 format', () => {
+  const id = generateUUIDv4();
+  assert.match(
+    id,
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  );
+});
+
+test('mlAutoTag classifies personal and msme merchants accurately', () => {
+  assert.equal(mlAutoTag('Swiggy groceries', 'personal').category, 'Groceries & Dining');
+  assert.equal(mlAutoTag('Wholesale rice restock', 'msme').category, 'Stock Restock');
+  assert.equal(mlAutoTag('Daily shop sale', 'msme').category, 'Counter Revenue');
+});
+
+test('buildLocalForecast and computeFinancialInsights compute live metrics', () => {
+  const sampleTxs = [
+    {
+      id: '1',
+      uuid: 'u1',
+      tier: 'personal',
+      type: 'income',
+      merchant: 'Salary',
+      category: 'Primary Income',
+      mlConfidence: 99,
+      amount: 20000,
+      paymentMethod: 'UPI',
+      timestamp: 'Today',
+      status: 'synced',
+    },
+    {
+      id: '2',
+      uuid: 'u2',
+      tier: 'personal',
+      type: 'expense',
+      merchant: 'Swiggy',
+      category: 'Groceries & Dining',
+      mlConfidence: 96,
+      amount: 4000,
+      paymentMethod: 'UPI',
+      timestamp: 'Today',
+      status: 'synced',
+    },
+  ];
+  const forecast = buildLocalForecast(sampleTxs, 10000);
+  assert.equal(forecast.length, 8);
+  assert.equal(forecast[0].label, 'D1');
+
+  const insights = computeFinancialInsights(
+    sampleTxs,
+    [{ id: 'b1', tier: 'personal', category: 'Groceries & Dining', monthlyLimit: 3000 }],
+    [{ id: 'g1', title: 'Emergency', tier: 'personal', targetAmount: 10000, savedAmount: 5000 }]
+  );
+  assert.ok(insights.some((i) => i.title.includes('Net Savings Rate: 80%')));
+  assert.ok(insights.some((i) => i.title.includes('Budget Exceeded')));
+  assert.ok(insights.some((i) => i.title.includes('Savings Goals: 50% Funded')));
 });

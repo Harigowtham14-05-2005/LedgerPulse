@@ -28,7 +28,9 @@ export const StatusHeader: React.FC<StatusHeaderProps> = ({
           <Ionicons name="pulse" size={18} color={COLORS.textInverse} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={styles.brandTitle} numberOfLines={1}>LedgerPulse</Text>
+          <Text style={styles.brandTitle} numberOfLines={1} accessibilityRole="header">
+            LedgerPulse
+          </Text>
           {subtitle ? <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text> : null}
         </View>
       </View>

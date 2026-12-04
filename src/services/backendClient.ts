@@ -44,7 +44,10 @@ export const backendClient = {
     amount: number;
     payment_method: PaymentMethod;
     duplicate_guard_enabled: boolean;
-  }): Promise<any | null> {
+  }): Promise<{
+    status: string;
+    tag?: { category: string; confidence: number };
+  } | null> {
     try {
       const res = await fetchWithTimeout('/transactions', {
         method: 'POST',

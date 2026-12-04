@@ -53,7 +53,7 @@ export const FamilyGateScreen: React.FC<Props> = ({ navigation }) => {
     navigation.navigate('MainTabs', {
       screen: 'Log',
       params: { presetTier: 'family' },
-    } as any);
+    });
   };
 
   const familyTxs = transactions.filter((t) => t.tier === 'family');

@@ -105,7 +105,9 @@ export const MlPipelineScreen: React.FC<Props> = ({ navigation }) => {
           <Ionicons name="chevron-back" size={20} color={COLORS.textPrimary} />
           <Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
-        <Text style={styles.topTitle}>Live 3-Model ML Pipeline</Text>
+        <Text style={styles.topTitle} accessibilityRole="header">
+          Live 3-Model ML Pipeline
+        </Text>
         <View style={{ width: 56 }} />
       </View>
 

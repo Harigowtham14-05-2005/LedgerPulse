@@ -105,7 +105,12 @@ export const ForecastChart: React.FC<ForecastChartProps> = ({
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => Math.round(maxVal * r));
 
   return (
-    <View style={styles.container} onLayout={handleLayout}>
+    <View
+      style={styles.container}
+      onLayout={handleLayout}
+      accessible={true}
+      accessibilityLabel={`30-day cash flow forecast chart with safety buffer of ${safetyBuffer} rupees`}
+    >
       <Svg width={chartWidth} height={chartHeight}>
         <Defs>
           <LinearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">

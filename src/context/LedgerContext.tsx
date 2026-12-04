@@ -33,12 +33,15 @@ import {
 } from '../services/sqliteOutbox';
 import { backendClient } from '../services/backendClient';
 import { getSupabaseClient, isSupabaseConfigured, supabaseService } from '../services/supabaseClient';
+import {
+  buildLocalForecast,
+  computeFinancialInsights,
+  generateUUIDv4,
+  mlAutoTag,
+  type MlTagResult,
+} from '../utils/ledgerAnalytics';
 
-export interface MlTagResult {
-  category: string;
-  confidence: number;
-  method: 'ML (TF-IDF)' | 'Regex Fallback';
-}
+export type { MlTagResult };
 
 interface AddTransactionInput {
   tier: Tier;
@@ -118,48 +121,6 @@ interface LedgerContextValue {
 
 const LedgerContext = createContext<LedgerContextValue | undefined>(undefined);
 
-const generateUUIDv4 = (): string => {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = Math.floor(Math.random() * 16);
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-};
-
-const buildLocalForecast = (
-  txs: Transaction[],
-  safetyBuffer: number
-): ForecastPoint[] => {
-  const totalIncome = txs
-    .filter((t) => t.type === 'income')
-    .reduce((s, t) => s + t.amount, 0);
-  const totalExpense = txs
-    .filter((t) => t.type === 'expense')
-    .reduce((s, t) => s + t.amount, 0);
-  const creditPayables = txs
-    .filter((t) => t.type === 'expense' && t.paymentMethod === 'Credit (AR/AP)')
-    .reduce((s, t) => s + t.amount, 0);
-
-  const net = totalIncome - totalExpense;
-  const startBal = Math.max(safetyBuffer, net);
-  const dailyBurn = totalExpense > 0 ? totalExpense / 10 : 0;
-  const days = [1, 5, 10, 15, 19, 23, 27, 30];
-
-  return days.map((day) => {
-    const projected = Math.max(
-      0,
-      Math.round(startBal - day * dailyBurn * 0.4 + (day >= 23 ? totalIncome * 0.25 : 0))
-    );
-    const mitigated = Math.round(projected + creditPayables * 0.8);
-    return {
-      day,
-      label: `D${day}`,
-      balance: projected,
-      mitigatedBalance: mitigated,
-    };
-  });
-};
-
 export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
@@ -238,6 +199,35 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
     })();
   };
 
+  const hydrateUserFromSupabase = async (userId: string) => {
+    const [remoteTxs, remoteTeen, remoteAnom, remoteBudgets, remoteGoals] =
+      await Promise.all([
+        supabaseService.fetchTransactions(userId),
+        supabaseService.fetchTeenRequests(userId),
+        supabaseService.fetchAnomalies(userId),
+        supabaseService.fetchBudgets(userId),
+        supabaseService.fetchSavingsGoals(userId),
+      ]);
+    if (remoteTxs !== null) {
+      replaceLocalTransactions(remoteTxs);
+      setTransactions(remoteTxs);
+    }
+    if (remoteTeen !== null) {
+      setTeenRequests(remoteTeen);
+    }
+    if (remoteAnom !== null) {
+      setAnomalies(remoteAnom);
+    }
+    if (remoteBudgets !== null) {
+      remoteBudgets.forEach(saveLocalBudget);
+      setBudgets(remoteBudgets);
+    }
+    if (remoteGoals !== null) {
+      remoteGoals.forEach(saveLocalSavingsGoal);
+      setSavingsGoals(remoteGoals);
+    }
+  };
+
   // Hydrate from expo-sqlite on mount
   useEffect(() => {
     initLocalDb([], [], {
@@ -298,31 +288,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
         }
 
         if (activeUserId) {
-          const [remoteTxs, remoteTeen, remoteAnom, remoteBudgets, remoteGoals] = await Promise.all([
-            supabaseService.fetchTransactions(activeUserId),
-            supabaseService.fetchTeenRequests(activeUserId),
-            supabaseService.fetchAnomalies(activeUserId),
-            supabaseService.fetchBudgets(activeUserId),
-            supabaseService.fetchSavingsGoals(activeUserId),
-          ]);
-          if (remoteTxs !== null) {
-            replaceLocalTransactions(remoteTxs);
-            setTransactions(remoteTxs);
-          }
-          if (remoteTeen !== null) {
-            setTeenRequests(remoteTeen);
-          }
-          if (remoteAnom !== null) {
-            setAnomalies(remoteAnom);
-          }
-          if (remoteBudgets !== null) {
-            remoteBudgets.forEach(saveLocalBudget);
-            setBudgets(remoteBudgets);
-          }
-          if (remoteGoals !== null) {
-            remoteGoals.forEach(saveLocalSavingsGoal);
-            setSavingsGoals(remoteGoals);
-          }
+          await hydrateUserFromSupabase(activeUserId);
         }
       })();
 
@@ -356,33 +322,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
   // Refresh user-scoped data whenever the signed-in user changes
   useEffect(() => {
     if (!authReady || !isSupabaseConfigured() || !userProfile?.id) return;
-    void (async () => {
-      const [remoteTxs, remoteTeen, remoteAnom, remoteBudgets, remoteGoals] = await Promise.all([
-        supabaseService.fetchTransactions(userProfile.id),
-        supabaseService.fetchTeenRequests(userProfile.id),
-        supabaseService.fetchAnomalies(userProfile.id),
-        supabaseService.fetchBudgets(userProfile.id),
-        supabaseService.fetchSavingsGoals(userProfile.id),
-      ]);
-      if (remoteTxs !== null) {
-        replaceLocalTransactions(remoteTxs);
-        setTransactions(remoteTxs);
-      }
-      if (remoteTeen !== null) {
-        setTeenRequests(remoteTeen);
-      }
-      if (remoteAnom !== null) {
-        setAnomalies(remoteAnom);
-      }
-      if (remoteBudgets !== null) {
-        remoteBudgets.forEach(saveLocalBudget);
-        setBudgets(remoteBudgets);
-      }
-      if (remoteGoals !== null) {
-        remoteGoals.forEach(saveLocalSavingsGoal);
-        setSavingsGoals(remoteGoals);
-      }
-    })();
+    void hydrateUserFromSupabase(userProfile.id);
   }, [authReady, userProfile?.id]);
 
   // Persist settings changes to expo-sqlite & refresh ML forecast
@@ -397,37 +337,6 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
       refreshForecast(safetyBuffer);
     }
   }, [safetyBuffer, teenDailyCap, offlineEnabled, duplicateGuardEnabled, isOffline]);
-
-  const mlAutoTag = (merchant: string, tier: Tier): MlTagResult => {
-    const q = merchant.toLowerCase();
-    if (q.includes('metro wholesale') || q.includes('restock') || q.includes('rice') || q.includes('shiva')) {
-      return { category: 'Stock Restock', confidence: 94, method: 'ML (TF-IDF)' };
-    }
-    if (q.includes('swiggy') || q.includes('zomato') || q.includes('mart') || q.includes('grocery')) {
-      return { category: 'Groceries & Dining', confidence: 96, method: 'ML (TF-IDF)' };
-    }
-    if (q.includes('metro') || q.includes('uber') || q.includes('ola') || q.includes('petrol')) {
-      return { category: 'Daily Commute', confidence: 95, method: 'ML (TF-IDF)' };
-    }
-    if (q.includes('school') || q.includes('book') || q.includes('tuition')) {
-      return { category: 'Education & Supplies', confidence: 93, method: 'ML (TF-IDF)' };
-    }
-    if (q.includes('salary') || q.includes('walk-in') || q.includes('sale')) {
-      return {
-        category: tier === 'msme' ? 'Counter Revenue' : 'Primary Income',
-        confidence: 97,
-        method: 'ML (TF-IDF)',
-      };
-    }
-    if (q.includes('bill') || q.includes('electricity') || q.includes('recharge')) {
-      return { category: 'Utilities & Bills', confidence: 89, method: 'Regex Fallback' };
-    }
-    return {
-      category: tier === 'msme' ? 'Shop Operations' : tier === 'family' ? 'Family Shared' : 'General Spend',
-      confidence: 84,
-      method: 'Regex Fallback',
-    };
-  };
 
   const addTransaction = (input: AddTransactionInput): AddTransactionOutcome => {
     const uuid = generateUUIDv4();
@@ -531,14 +440,15 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
         duplicate_guard_enabled: duplicateGuardEnabled,
       });
       if (res) {
-        if (res.tag?.category) {
+        const serverTag = res.tag;
+        if (serverTag?.category) {
           setTransactions((prev) =>
             prev.map((tx) =>
               tx.uuid === uuid
                 ? {
                     ...tx,
-                    category: String(res.tag.category),
-                    mlConfidence: Number(res.tag.confidence ?? tx.mlConfidence),
+                    category: String(serverTag.category),
+                    mlConfidence: Number(serverTag.confidence ?? tx.mlConfidence),
                   }
                 : tx
             )
@@ -824,98 +734,10 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
       .reduce((sum, t) => sum + t.amount, 0);
   }, [transactions]);
 
-  const insights = useMemo<FinancialInsight[]>(() => {
-    const list: FinancialInsight[] = [];
-    const totalIncome = transactions
-      .filter((t) => t.type === 'income')
-      .reduce((s, t) => s + t.amount, 0);
-    const totalExpense = transactions
-      .filter((t) => t.type === 'expense')
-      .reduce((s, t) => s + t.amount, 0);
-
-    if (transactions.length === 0) {
-      return [
-        {
-          id: 'ins-empty',
-          title: 'Start Logging to Unlock Insights',
-          detail:
-            'Log an income or expense entry to see live savings rate, category breakdown, and budget alerts.',
-          tone: 'info',
-        },
-      ];
-    }
-
-    if (totalIncome > 0) {
-      const savingsRate = Math.round(((totalIncome - totalExpense) / totalIncome) * 100);
-      list.push({
-        id: 'ins-savings-rate',
-        title: `Net Savings Rate: ${savingsRate}%`,
-        detail:
-          savingsRate >= 20
-            ? `You retained ₹${Math.round(totalIncome - totalExpense).toLocaleString('en-IN')} across ${transactions.length} entries. Consider allocating surplus to a Savings Goal.`
-            : `Expenses are ${100 - savingsRate}% of income. Review top spending categories or tighten budgets.`,
-        tone: savingsRate >= 20 ? 'positive' : 'warning',
-      });
-    }
-
-    const byCategory: Record<string, number> = {};
-    transactions
-      .filter((t) => t.type === 'expense')
-      .forEach((t) => {
-        byCategory[t.category] = (byCategory[t.category] ?? 0) + t.amount;
-      });
-    const topCat = Object.entries(byCategory).sort((a, b) => b[1] - a[1])[0];
-    if (topCat && totalExpense > 0) {
-      const pct = Math.round((topCat[1] / totalExpense) * 100);
-      list.push({
-        id: 'ins-top-cat',
-        title: `Top Spend: ${topCat[0]} (${pct}%)`,
-        detail: `₹${Math.round(topCat[1]).toLocaleString('en-IN')} out of ₹${Math.round(totalExpense).toLocaleString('en-IN')} total expenses.`,
-        tone: pct >= 50 ? 'warning' : 'info',
-      });
-    }
-
-    const overBudgets = budgets.filter((b) => {
-      const spent = transactions
-        .filter(
-          (t) =>
-            t.tier === b.tier &&
-            t.type === 'expense' &&
-            t.category.toLowerCase() === b.category.toLowerCase()
-        )
-        .reduce((s, t) => s + t.amount, 0);
-      return spent > b.monthlyLimit;
-    });
-    if (overBudgets.length > 0) {
-      list.push({
-        id: 'ins-budget-over',
-        title: `${overBudgets.length} Budget${overBudgets.length > 1 ? 's' : ''} Exceeded`,
-        detail: `${overBudgets.map((b) => b.category).join(', ')} crossed monthly limits.`,
-        tone: 'warning',
-      });
-    } else if (budgets.length > 0) {
-      list.push({
-        id: 'ins-budget-ok',
-        title: `All ${budgets.length} Budgets On Track`,
-        detail: 'Spending is within every active monthly category cap.',
-        tone: 'positive',
-      });
-    }
-
-    if (savingsGoals.length > 0) {
-      const totalTarget = savingsGoals.reduce((s, g) => s + g.targetAmount, 0);
-      const totalSaved = savingsGoals.reduce((s, g) => s + g.savedAmount, 0);
-      const goalPct = totalTarget > 0 ? Math.round((totalSaved / totalTarget) * 100) : 0;
-      list.push({
-        id: 'ins-goals',
-        title: `Savings Goals: ${goalPct}% Funded`,
-        detail: `₹${Math.round(totalSaved).toLocaleString('en-IN')} saved toward ₹${Math.round(totalTarget).toLocaleString('en-IN')} across ${savingsGoals.length} goal(s).`,
-        tone: goalPct >= 50 ? 'positive' : 'info',
-      });
-    }
-
-    return list;
-  }, [transactions, budgets, savingsGoals]);
+  const insights = useMemo<FinancialInsight[]>(
+    () => computeFinancialInsights(transactions, budgets, savingsGoals),
+    [transactions, budgets, savingsGoals]
+  );
 
   useEffect(() => {
     if (isOffline) {

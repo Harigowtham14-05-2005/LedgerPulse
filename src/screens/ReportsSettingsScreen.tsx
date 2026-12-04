@@ -161,8 +161,9 @@ export const ReportsSettingsScreen: React.FC = () => {
       } else {
         Alert.alert('PDF Ready', `Saved to ${uri}`);
       }
-    } catch (err: any) {
-      Alert.alert('Export Failed', err?.message ?? 'Could not export file.');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Could not export file.';
+      Alert.alert('Export Failed', message);
     }
   };
 

@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 import time
@@ -404,4 +405,5 @@ def ocr_receipt(req: ReceiptOcrRequest):
             "tag": tag,
         }
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Receipt OCR failed: {exc}")
+        logging.exception("Receipt OCR failed: %s", exc)
+        raise HTTPException(status_code=502, detail="Receipt OCR processing failed")
