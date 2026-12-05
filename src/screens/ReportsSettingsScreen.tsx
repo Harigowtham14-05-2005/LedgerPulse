@@ -18,6 +18,7 @@ import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SHADOWS, formatINR } from '../theme/theme';
+import { escapeHtml } from '../utils/htmlEscape';
 import { MainTabParamList, RootStackParamList } from '../types/ledger';
 import { useLedger } from '../context/LedgerContext';
 import { StatusHeader } from '../components/StatusHeader';
@@ -105,11 +106,11 @@ export const ReportsSettingsScreen: React.FC = () => {
         .map(
           (t) =>
             `<tr>
-              <td>${t.tier.toUpperCase()}</td>
+              <td>${escapeHtml(t.tier.toUpperCase())}</td>
               <td>${t.type === 'income' ? 'Credit' : 'Debit'}</td>
-              <td>${t.merchant.replace(/</g, '&lt;')}</td>
-              <td>${t.category.replace(/</g, '&lt;')}</td>
-              <td>${t.paymentMethod}</td>
+              <td>${escapeHtml(t.merchant)}</td>
+              <td>${escapeHtml(t.category)}</td>
+              <td>${escapeHtml(t.paymentMethod)}</td>
               <td style="text-align:right;font-weight:700;color:${
                 t.type === 'income' ? '#059669' : '#0F172A'
               }">${t.type === 'income' ? '+' : '-'}₹${Math.round(t.amount).toLocaleString('en-IN')}</td>
@@ -134,7 +135,7 @@ export const ReportsSettingsScreen: React.FC = () => {
         </head>
         <body>
           <h1>LedgerPulse Verified Statement</h1>
-          <div class="sub">${userProfile ? `${userProfile.fullName} (${userProfile.email})` : 'LedgerPulse User'} • ${transactions.length} Entries</div>
+          <div class="sub">${userProfile ? `${escapeHtml(userProfile.fullName)} (${escapeHtml(userProfile.email)})` : 'LedgerPulse User'} • ${transactions.length} Entries</div>
           <div class="summary">
             <div class="box"><strong>Total Credit:</strong> +₹${Math.round(totalIn).toLocaleString('en-IN')}</div>
             <div class="box"><strong>Total Debit:</strong> -₹${Math.round(totalOut).toLocaleString('en-IN')}</div>

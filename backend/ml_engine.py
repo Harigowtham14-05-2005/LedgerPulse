@@ -13,6 +13,14 @@ from sklearn.preprocessing import PolynomialFeatures
 
 from train_models import MODELS_DIR, train_all
 
+ML_CONFIDENCE_THRESHOLD = 0.22
+ANOMALY_MIN_AMOUNT_INR = 6000.0
+DEDUPE_WINDOW_SECONDS = 300
+DEFAULT_SAFETY_BUFFER_INR = 10000.0
+RIDGE_ALPHA = 50.0
+FORECAST_POLY_DEGREE = 3
+FORECAST_TARGET_DAYS = [1, 5, 10, 15, 19, 23, 27, 30]
+
 REGEX_FALLBACKS: List[Tuple[str, str]] = [
     (r"(metro wholesale|wholesale|restock|rice|shiva|trader|inventory)", "Stock Restock"),
     (r"(swiggy|zomato|mart|grocery|snack|food|chai)", "Groceries & Dining"),
@@ -118,7 +126,7 @@ class LedgerMlEngine:
         best_prob = float(probs[best_idx])
         best_label = str(self.classifier.classes_[best_idx])
 
-        if best_prob >= 0.22:
+        if best_prob >= ML_CONFIDENCE_THRESHOLD:
             display_conf = min(99, max(84, int(round(75 + best_prob * 24))))
             if best_label == "Counter Revenue" and tier == "personal":
                 best_label = "Primary Income"
@@ -159,7 +167,7 @@ class LedgerMlEngine:
 
     @staticmethod
     def compute_5min_dedupe_hash(tier: str, merchant: str, amount: float) -> str:
-        bucket = int(time.time() // 300)
+        bucket = int(time.time() // DEDUPE_WINDOW_SECONDS)
         raw = f"{tier.lower()}|{(merchant or '').strip().lower()}|{round(amount, 2)}|{bucket}"
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
@@ -181,7 +189,7 @@ class LedgerMlEngine:
         pred = int(self.iso_forest.predict(features)[0])
         decision_score = round(float(self.iso_forest.decision_function(features)[0]), 4)
         z_score = round(abs(float(amount) - self.baseline_mean) / max(self.baseline_std, 1.0), 1)
-        is_anomaly = pred == -1 and amount >= 6000
+        is_anomaly = pred == -1 and amount >= ANOMALY_MIN_AMOUNT_INR
 
         reason = (
             f"{z_score}σ above 30-day spending baseline"
@@ -228,13 +236,13 @@ class LedgerMlEngine:
             + 26000.0 * (1.0 / (1.0 + np.exp(-(hist_days - 22.0) / 2.2)))
         )
 
-        poly = PolynomialFeatures(degree=3, include_bias=False)
+        poly = PolynomialFeatures(degree=FORECAST_POLY_DEGREE, include_bias=False)
         X_train = poly.fit_transform(hist_days.reshape(-1, 1))
-        model = Ridge(alpha=50.0)
+        model = Ridge(alpha=RIDGE_ALPHA)
         model.fit(X_train, hist_balances)
         r2_score = round(float(model.score(X_train, hist_balances)), 4)
 
-        target_days = [1, 5, 10, 15, 19, 23, 27, 30]
+        target_days = FORECAST_TARGET_DAYS
         X_pred = poly.transform(np.array(target_days, dtype=float).reshape(-1, 1))
         raw_preds = model.predict(X_pred)
 

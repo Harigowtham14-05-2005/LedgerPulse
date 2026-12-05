@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -16,8 +14,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
+import {
+  CLIENT_ANOMALY_THRESHOLD_INR,
+  ML_ANOMALY_DEBOUNCE_MS,
+  ML_AUTOTAG_DEBOUNCE_MS,
+  RECEIPT_IMAGE_QUALITY,
+} from '../constants/ledgerDefaults';
 import { COLORS, SHADOWS } from '../theme/theme';
 import {
   MainTabParamList,
@@ -32,6 +36,7 @@ import {
   ingestRawSmsPayload,
   requestAndroidSmsPermission,
 } from '../services/smsAutoCapture';
+import { AutoCaptureModals } from '../components/AutoCaptureModals';
 import { StatusHeader } from '../components/StatusHeader';
 import { TierSwitcher } from '../components/TierSwitcher';
 
@@ -90,7 +95,7 @@ export const QuickLogScreen: React.FC = () => {
           setMlPreview(remote);
         }
       })();
-    }, 220);
+    }, ML_AUTOTAG_DEBOUNCE_MS);
 
     return () => {
       cancelled = true;
@@ -105,13 +110,13 @@ export const QuickLogScreen: React.FC = () => {
       return;
     }
     if (isOffline) {
+      const isAnom = txType === 'expense' && parsed >= CLIENT_ANOMALY_THRESHOLD_INR;
       setAnomalyPreview({
-        is_anomaly: txType === 'expense' && parsed >= 10000,
-        z_score: parsed >= 10000 ? 3.2 : 0.5,
-        reason:
-          txType === 'expense' && parsed >= 10000
-            ? 'Offline threshold flag (>= ₹10,000)'
-            : 'Normal offline range',
+        is_anomaly: isAnom,
+        z_score: isAnom ? 3.2 : 0.5,
+        reason: isAnom
+          ? `Offline threshold flag (>= ₹${CLIENT_ANOMALY_THRESHOLD_INR.toLocaleString('en-IN')})`
+          : 'Normal offline range',
       });
       return;
     }
@@ -127,7 +132,7 @@ export const QuickLogScreen: React.FC = () => {
           setAnomalyPreview(remote);
         }
       })();
-    }, 250);
+    }, ML_ANOMALY_DEBOUNCE_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
@@ -229,7 +234,7 @@ export const QuickLogScreen: React.FC = () => {
     const picked = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       base64: true,
-      quality: 0.7,
+      quality: RECEIPT_IMAGE_QUALITY,
     });
     if (picked.canceled || !picked.assets?.[0]?.base64) {
       return;
@@ -517,77 +522,17 @@ export const QuickLogScreen: React.FC = () => {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* UPI QR Camera Modal */}
-      <Modal visible={qrModalOpen} animationType="slide">
-        <SafeAreaView style={styles.qrModalSafe}>
-          <View style={styles.qrHeader}>
-            <Text style={styles.qrTitle} accessibilityRole="header">Scan Indian UPI QR</Text>
-            <TouchableOpacity
-              onPress={() => setQrModalOpen(false)}
-              accessibilityRole="button"
-              accessibilityLabel="Close QR scanner"
-            >
-              <Ionicons name="close" size={26} color={COLORS.textInverse} />
-            </TouchableOpacity>
-          </View>
-          <CameraView
-            style={styles.camera}
-            facing="back"
-            barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-            onBarcodeScanned={handleBarCodeScanned}
-          />
-          <View style={styles.qrFooter}>
-            <Text style={styles.qrHint}>
-              Point your camera at any GPay, PhonePe, Paytm, or BHIM QR code.
-            </Text>
-          </View>
-        </SafeAreaView>
-      </Modal>
-
-      {/* Smart SMS Paste Modal */}
-      <Modal visible={smsModalOpen} transparent animationType="fade">
-        <View style={styles.modalBackdrop}>
-          <View style={styles.smsModalCard}>
-            <Text style={styles.smsModalTitle}>Paste Bank / UPI SMS</Text>
-            <Text style={styles.smsModalSub}>
-              Example: "Rs.640.00 debited from A/c XX1234 to Swiggy Instamart via UPI"
-            </Text>
-            <TextInput
-              style={styles.smsInput}
-              value={smsText}
-              onChangeText={setSmsText}
-              multiline
-              numberOfLines={4}
-              placeholder="Paste SMS or UPI receipt text here..."
-              placeholderTextColor={COLORS.textMuted}
-              accessibilityLabel="Paste bank or UPI SMS text"
-            />
-            <View style={styles.smsActions}>
-              <TouchableOpacity
-                style={styles.smsCancel}
-                onPress={() => setSmsModalOpen(false)}
-                accessibilityRole="button"
-                accessibilityLabel="Cancel SMS paste"
-              >
-                <Text style={styles.smsCancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.smsSubmit}
-                onPress={() => void handleParseSms()}
-                disabled={autoCaptureBusy}
-                accessibilityRole="button"
-                accessibilityLabel="Auto-fill form from SMS"
-              >
-                {autoCaptureBusy ? (
-                  <ActivityIndicator color={COLORS.textInverse} />
-                ) : (
-                  <Text style={styles.smsSubmitText}>Auto-Fill Form</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      <AutoCaptureModals
+        qrModalOpen={qrModalOpen}
+        onCloseQr={() => setQrModalOpen(false)}
+        onBarCodeScanned={handleBarCodeScanned}
+        smsModalOpen={smsModalOpen}
+        onCloseSms={() => setSmsModalOpen(false)}
+        smsText={smsText}
+        onChangeSmsText={setSmsText}
+        onParseSms={() => void handleParseSms()}
+        autoCaptureBusy={autoCaptureBusy}
+      />
     </SafeAreaView>
   );
 };
@@ -788,95 +733,6 @@ const styles = StyleSheet.create({
   },
   saveBtnText: {
     fontSize: 15,
-    fontWeight: '800',
-    color: COLORS.textInverse,
-  },
-  qrModalSafe: {
-    flex: 1,
-    backgroundColor: COLORS.navy,
-  },
-  qrHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-  },
-  qrTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: COLORS.textInverse,
-  },
-  camera: {
-    flex: 1,
-  },
-  qrFooter: {
-    padding: 18,
-    alignItems: 'center',
-  },
-  qrHint: {
-    fontSize: 13,
-    color: '#CBD5E1',
-    textAlign: 'center',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(11, 19, 43, 0.7)',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  smsModalCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 18,
-    padding: 18,
-    gap: 10,
-  },
-  smsModalTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: COLORS.textPrimary,
-  },
-  smsModalSub: {
-    fontSize: 12,
-    color: COLORS.textMuted,
-  },
-  smsInput: {
-    backgroundColor: COLORS.surfaceMuted,
-    borderRadius: 12,
-    padding: 12,
-    minHeight: 95,
-    fontSize: 14,
-    color: COLORS.textPrimary,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    textAlignVertical: 'top',
-  },
-  smsActions: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 4,
-  },
-  smsCancel: {
-    flex: 1,
-    paddingVertical: 12,
-    borderRadius: 11,
-    backgroundColor: COLORS.surfaceMuted,
-    alignItems: 'center',
-  },
-  smsCancelText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: COLORS.textSecondary,
-  },
-  smsSubmit: {
-    flex: 1.4,
-    paddingVertical: 12,
-    borderRadius: 11,
-    backgroundColor: COLORS.primary,
-    alignItems: 'center',
-  },
-  smsSubmitText: {
-    fontSize: 13,
     fontWeight: '800',
     color: COLORS.textInverse,
   },

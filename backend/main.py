@@ -1,16 +1,18 @@
 """LedgerPulse FastAPI backend with scikit-learn ML, Receipt OCR, and Supabase sync."""
 
+from collections import defaultdict, deque
 import json
 import logging
 import os
 import re
 import time
 import uuid as uuid_lib
-from typing import List, Literal, Optional
+from typing import Deque, Dict, List, Literal, Optional
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from database import (
@@ -46,27 +48,55 @@ app.add_middleware(
 )
 
 
+RATE_LIMIT_MAX_REQUESTS = 120
+RATE_LIMIT_WINDOW_SECONDS = 60
+_RATE_BUCKETS: Dict[str, Deque[float]] = defaultdict(deque)
+
+
+@app.middleware("http")
+async def security_and_rate_limit_middleware(request: Request, call_next):
+    """Attach security headers and enforce per-IP sliding-window rate limiting."""
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    bucket = _RATE_BUCKETS[client_ip]
+    while bucket and now - bucket[0] > RATE_LIMIT_WINDOW_SECONDS:
+        bucket.popleft()
+    if len(bucket) >= RATE_LIMIT_MAX_REQUESTS:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Rate limit exceeded. Please try again shortly."},
+        )
+    bucket.append(now)
+
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    return response
+
+
 class AutotagRequest(BaseModel):
-    merchant: str
+    merchant: str = Field(..., max_length=200)
     tier: Literal["personal", "family", "msme"] = "personal"
 
 
 class AnomalyCheckRequest(BaseModel):
-    amount: float = Field(..., gt=0)
+    amount: float = Field(..., gt=0, le=10000000)
     hour_of_day: int = Field(14, ge=0, le=23)
     type: Literal["expense", "income"] = "expense"
 
 
 class TransactionCreateRequest(BaseModel):
-    uuid: Optional[str] = None
-    user_id: Optional[str] = None
+    uuid: Optional[str] = Field(None, max_length=64)
+    user_id: Optional[str] = Field(None, max_length=64)
     tier: Literal["personal", "family", "msme"]
     type: Literal["expense", "income"]
-    merchant: str
-    amount: float = Field(..., gt=0)
+    merchant: str = Field(..., min_length=1, max_length=120)
+    amount: float = Field(..., gt=0, le=10000000)
     payment_method: Literal["UPI", "Cash", "Credit (AR/AP)"] = "UPI"
     duplicate_guard_enabled: bool = True
-    hour_of_day: int = 14
+    hour_of_day: int = Field(14, ge=0, le=23)
 
 
 class OutboxSyncItem(BaseModel):
@@ -90,14 +120,14 @@ class DecisionRequest(BaseModel):
 
 
 class SmsIngestRequest(BaseModel):
-    raw_sms: str
+    raw_sms: str = Field(..., min_length=1, max_length=1000)
     tier: Literal["personal", "family", "msme"] = "personal"
     auto_save: bool = False
 
 
 class ReceiptOcrRequest(BaseModel):
-    image_base64: str
-    mime_type: str = "image/jpeg"
+    image_base64: str = Field(..., min_length=10, max_length=8000000)
+    mime_type: str = Field("image/jpeg", max_length=50)
     tier: Literal["personal", "family", "msme"] = "msme"
 
 

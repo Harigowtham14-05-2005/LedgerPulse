@@ -29,9 +29,24 @@ class TestLedgerPulseBackend(unittest.TestCase):
     def test_health(self):
         res = self.client.get("/health")
         self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.headers.get("x-content-type-options"), "nosniff")
+        self.assertEqual(res.headers.get("x-frame-options"), "DENY")
         body = res.json()
         self.assertEqual(body["status"], "ok")
         self.assertIn("database", body)
+
+    def test_invalid_transaction_rejected(self):
+        res = self.client.post(
+            "/transactions",
+            json={
+                "tier": "personal",
+                "type": "expense",
+                "merchant": "Bad",
+                "amount": -50,
+                "payment_method": "UPI",
+            },
+        )
+        self.assertEqual(res.status_code, 422)
 
     def test_ml_autotag(self):
         res = self.client.post(

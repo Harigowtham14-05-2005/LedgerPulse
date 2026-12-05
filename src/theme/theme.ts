@@ -12,10 +12,10 @@ export const COLORS = {
   surfaceMuted: '#F1F5F9',
   border: '#E2E8F0',
 
-  // Text
+  // Text (WCAG AA compliant contrast on #FFFFFF and #F8FAFC)
   textPrimary: '#0F172A',
-  textSecondary: '#475569',
-  textMuted: '#64748B',
+  textSecondary: '#334155',
+  textMuted: '#4B5563',
   textInverse: '#FFFFFF',
 
   // Semantic

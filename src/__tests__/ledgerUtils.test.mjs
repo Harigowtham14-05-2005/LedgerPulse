@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatINR } from '../theme/theme.ts';
+import { escapeHtml } from '../utils/htmlEscape.ts';
 import {
   buildLocalForecast,
   computeFinancialInsights,
@@ -115,4 +116,15 @@ test('buildLocalForecast and computeFinancialInsights compute live metrics', () 
   assert.ok(insights.some((i) => i.title.includes('Net Savings Rate: 80%')));
   assert.ok(insights.some((i) => i.title.includes('Budget Exceeded')));
   assert.ok(insights.some((i) => i.title.includes('Savings Goals: 50% Funded')));
+});
+
+test('escapeHtml prevents XSS and mlAutoTag/insights handle edge cases', () => {
+  assert.equal(
+    escapeHtml('<script>alert("xss")</script>'),
+    '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;'
+  );
+  assert.equal(mlAutoTag('unknown shop', 'family').category, 'Family Shared');
+  assert.equal(mlAutoTag('TNEB electricity bill', 'personal').category, 'Utilities & Bills');
+  const emptyInsights = computeFinancialInsights([], [], []);
+  assert.equal(emptyInsights[0].id, 'ins-empty');
 });
