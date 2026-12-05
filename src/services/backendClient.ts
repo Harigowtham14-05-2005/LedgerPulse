@@ -23,6 +23,10 @@ const fetchWithTimeout = async (
   }
 };
 
+/**
+ * HTTP client for the LedgerPulse FastAPI + scikit-learn ML backend.
+ * All requests use a bounded AbortController timeout so the app stays responsive offline.
+ */
 export const backendClient = {
   baseUrl: API_BASE_URL,
 

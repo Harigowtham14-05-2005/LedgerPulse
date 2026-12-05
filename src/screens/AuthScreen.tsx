@@ -149,7 +149,7 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
                 ? 'Create Your Account'
                 : 'Welcome Back'}
             </Text>
-            <Text style={styles.subtitle}>
+            <Text style={styles.subtitle} accessibilityLiveRegion="polite">
               {awaitingVerification
                 ? `We sent a verification link to ${email.trim()}. You must verify your email before starting onboarding.`
                 : mode === 'signup'
@@ -160,7 +160,7 @@ export const AuthScreen: React.FC<Props> = ({ navigation, route }) => {
 
           {awaitingVerification ? (
             <View style={styles.formCard}>
-              <Text style={styles.verifyHint}>
+              <Text style={styles.verifyHint} accessibilityLiveRegion="polite">
                 1. Open your email inbox and tap the Supabase verification link.{'\n'}
                 2. Return here and tap the button below to unlock onboarding.
               </Text>

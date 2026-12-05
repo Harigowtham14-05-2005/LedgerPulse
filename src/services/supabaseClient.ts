@@ -73,6 +73,9 @@ const toTxRow = (tx: Transaction, userId?: string) => ({
   status: tx.status,
 });
 
+/**
+ * User-scoped Supabase Auth & PostgreSQL service layer.
+ */
 export const supabaseService = {
   async fetchTransactions(userId?: string): Promise<Transaction[] | null> {
     const sb = getSupabaseClient();

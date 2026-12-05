@@ -210,6 +210,17 @@ npx tsc --noEmit
 npx expo start -c
 ```
 
+### 4. Run Automated Tests & Coverage
+```bash
+make test
+make coverage
+```
+
+### 5. Future Work
+- **RBI Account Aggregator (AA) Feeds**: Real-time bank & UPI statement sync via licensed AA FIP/FIU consent.
+- **Cross-Device Family Groups**: Invite-code based multi-device parent/teen sync over Supabase Realtime.
+- **GST-Ready MSME Invoicing**: Automated GSTR summary export for Kirana & small-business accounts.
+
 ---
 
 <div align="center">

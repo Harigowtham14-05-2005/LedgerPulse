@@ -1,3 +1,5 @@
+"""Database persistence layer supporting Supabase REST API with local SQLite fallback."""
+
 import os
 import sqlite3
 from contextlib import contextmanager

@@ -34,6 +34,11 @@ import {
 import { backendClient } from '../services/backendClient';
 import { getSupabaseClient, isSupabaseConfigured, supabaseService } from '../services/supabaseClient';
 import {
+  CLIENT_ANOMALY_THRESHOLD_INR,
+  DEFAULT_SAFETY_BUFFER_INR,
+  DEFAULT_TEEN_DAILY_CAP_INR,
+} from '../constants/ledgerDefaults';
+import {
   buildLocalForecast,
   computeFinancialInsights,
   generateUUIDv4,
@@ -121,13 +126,17 @@ interface LedgerContextValue {
 
 const LedgerContext = createContext<LedgerContextValue | undefined>(undefined);
 
+/**
+ * Provides unified 3-tier ledger state, offline SQLite hydration, Supabase sync,
+ * and real-time analytics across the entire application.
+ */
 export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const [startingMode, setStartingMode] = useState<StartingMode>('all');
   const [activeTier, setActiveTier] = useState<Tier>('personal');
-  const [safetyBuffer, setSafetyBuffer] = useState<number>(10000);
-  const [teenDailyCap, setTeenDailyCap] = useState<number>(500);
+  const [safetyBuffer, setSafetyBuffer] = useState<number>(DEFAULT_SAFETY_BUFFER_INR);
+  const [teenDailyCap, setTeenDailyCap] = useState<number>(DEFAULT_TEEN_DAILY_CAP_INR);
   const [offlineEnabled, setOfflineEnabled] = useState<boolean>(true);
   const [isOffline, setIsOffline] = useState<boolean>(false);
   const [duplicateGuardEnabled, setDuplicateGuardEnabled] =
@@ -138,7 +147,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
   const [anomalies, setAnomalies] = useState<AnomalyAlert[]>([]);
   const [outboxQueue, setOutboxQueue] = useState<OutboxItem[]>([]);
   const [forecastData, setForecastData] = useState<ForecastPoint[]>(() =>
-    buildLocalForecast([], 10000)
+    buildLocalForecast([], DEFAULT_SAFETY_BUFFER_INR)
   );
   const [forecastModel, setForecastModel] = useState<string>('Local Projection');
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -231,8 +240,8 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
   // Hydrate from expo-sqlite on mount
   useEffect(() => {
     initLocalDb([], [], {
-      safetyBuffer: 10000,
-      teenDailyCap: 500,
+      safetyBuffer: DEFAULT_SAFETY_BUFFER_INR,
+      teenDailyCap: DEFAULT_TEEN_DAILY_CAP_INR,
       offlineEnabled: true,
       duplicateGuardEnabled: true,
     });
@@ -375,7 +384,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
 
     // Isolation Forest anomaly check for large unexpected expenses
     let flaggedAlert: AnomalyAlert | null = null;
-    if (input.type === 'expense' && input.amount >= 10000) {
+    if (input.type === 'expense' && input.amount >= CLIENT_ANOMALY_THRESHOLD_INR) {
       const alertId = `anom-${Date.now()}`;
       flaggedAlert = {
         id: alertId,
@@ -479,9 +488,12 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
     })();
 
     return {
-      status: input.type === 'expense' && input.amount >= 10000 ? 'flagged_anomaly' : 'saved',
+      status:
+        input.type === 'expense' && input.amount >= CLIENT_ANOMALY_THRESHOLD_INR
+          ? 'flagged_anomaly'
+          : 'saved',
       message:
-        input.type === 'expense' && input.amount >= 10000
+        input.type === 'expense' && input.amount >= CLIENT_ANOMALY_THRESHOLD_INR
           ? `Logged & flagged in AI Guard (3.2σ anomaly).`
           : `Saved to ${input.tier.toUpperCase()} ledger with ${tag.category} (${tag.confidence}% ML match).`,
       uuid,
@@ -803,6 +815,9 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 };
 
+/**
+ * Hook to access the LedgerPulse state and actions inside LedgerProvider.
+ */
 export const useLedger = (): LedgerContextValue => {
   const ctx = useContext(LedgerContext);
   if (!ctx) {

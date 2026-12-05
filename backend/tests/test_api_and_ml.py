@@ -179,6 +179,35 @@ class TestLedgerPulseBackend(unittest.TestCase):
         self.assertEqual(decision.status_code, 200)
         self.assertEqual(decision.json()["request"]["status"], "approved")
 
+    def test_security_headers_ocr_and_high_amount_anomaly(self):
+        health = self.client.get("/health")
+        self.assertEqual(health.status_code, 200)
+        self.assertEqual(health.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(health.headers.get("X-Frame-Options"), "DENY")
+        self.assertIn("default-src 'none'", health.headers.get("Content-Security-Policy", ""))
+        self.assertIn("max-age=", health.headers.get("Strict-Transport-Security", ""))
+
+        bad_ocr = self.client.post("/ml/ocr-receipt", json={"image_base64": "", "tier": "msme"})
+        self.assertEqual(bad_ocr.status_code, 422)
+
+        retrain = self.client.post("/ml/retrain")
+        self.assertEqual(retrain.status_code, 200)
+        self.assertIn("dataset_rows", retrain.json()["metrics"])
+
+        anomaly_tx = self.client.post(
+            "/transactions",
+            json={
+                "tier": "msme",
+                "type": "expense",
+                "merchant": "High Value Equipment",
+                "amount": 18000.0,
+                "payment_method": "UPI",
+                "duplicate_guard_enabled": False,
+            },
+        )
+        self.assertEqual(anomaly_tx.status_code, 200)
+        self.assertEqual(anomaly_tx.json()["status"], "flagged_anomaly")
+
 
 if __name__ == "__main__":
     unittest.main()

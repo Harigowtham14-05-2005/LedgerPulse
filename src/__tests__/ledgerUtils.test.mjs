@@ -124,7 +124,88 @@ test('escapeHtml prevents XSS and mlAutoTag/insights handle edge cases', () => {
     '&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;'
   );
   assert.equal(mlAutoTag('unknown shop', 'family').category, 'Family Shared');
+  assert.equal(mlAutoTag('unknown vendor', 'msme').category, 'Shop Operations');
+  assert.equal(mlAutoTag('unknown cafe', 'personal').category, 'General Spend');
   assert.equal(mlAutoTag('TNEB electricity bill', 'personal').category, 'Utilities & Bills');
+  assert.equal(mlAutoTag('Uber Airport Ride', 'personal').category, 'Daily Commute');
+  assert.equal(mlAutoTag('School Tuition Fee', 'family').category, 'Education & Supplies');
+  assert.equal(mlAutoTag('Counter Walk-in Sale', 'msme').category, 'Counter Revenue');
+
   const emptyInsights = computeFinancialInsights([], [], []);
   assert.equal(emptyInsights[0].id, 'ins-empty');
+});
+
+test('buildLocalForecast and computeFinancialInsights cover AR/AP, low-savings warning, and on-track budgets', () => {
+  const txs = [
+    {
+      id: '10',
+      uuid: 'u10',
+      tier: 'msme',
+      type: 'income',
+      merchant: 'Counter Sale',
+      category: 'Counter Revenue',
+      mlConfidence: 97,
+      amount: 10000,
+      paymentMethod: 'UPI',
+      timestamp: 'Today',
+      status: 'synced',
+    },
+    {
+      id: '11',
+      uuid: 'u11',
+      tier: 'msme',
+      type: 'expense',
+      merchant: 'Wholesale Supplier',
+      category: 'Stock Restock',
+      mlConfidence: 94,
+      amount: 9000,
+      paymentMethod: 'Credit (AR/AP)',
+      timestamp: 'Today',
+      status: 'synced',
+    },
+  ];
+  const forecast = buildLocalForecast(txs, 2000);
+  assert.equal(forecast.length, 8);
+  assert.ok(forecast[0].mitigatedBalance > forecast[0].balance);
+
+  const insights = computeFinancialInsights(
+    txs,
+    [{ id: 'b2', tier: 'msme', category: 'Stock Restock', monthlyLimit: 15000 }],
+    [{ id: 'g2', title: 'Store Upgrade', tier: 'msme', targetAmount: 10000, savedAmount: 1000 }]
+  );
+  assert.ok(insights.some((i) => i.id === 'ins-savings-rate' && i.tone === 'warning'));
+  assert.ok(insights.some((i) => i.id === 'ins-top-cat' && i.tone === 'warning'));
+  assert.ok(insights.some((i) => i.id === 'ins-budget-ok' && i.tone === 'positive'));
+  assert.ok(insights.some((i) => i.id === 'ins-goals' && i.tone === 'info'));
+});
+
+test('generateUUIDv4 handles getRandomValues fallback and missing crypto fallback', () => {
+  const originalCrypto = globalThis.crypto;
+  try {
+    Object.defineProperty(globalThis, 'crypto', {
+      configurable: true,
+      value: {
+        getRandomValues: (arr) => {
+          for (let i = 0; i < arr.length; i += 1) arr[i] = i + 1;
+          return arr;
+        },
+      },
+    });
+    const uuidFallback = generateUUIDv4();
+    assert.match(
+      uuidFallback,
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    );
+
+    Object.defineProperty(globalThis, 'crypto', {
+      configurable: true,
+      value: undefined,
+    });
+    assert.equal(generateUUIDv4(), '00000000-0000-4000-8000-000000000000');
+  } finally {
+    Object.defineProperty(globalThis, 'crypto', {
+      configurable: true,
+      value: originalCrypto,
+    });
+  }
 });

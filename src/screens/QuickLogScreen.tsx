@@ -435,7 +435,7 @@ export const QuickLogScreen: React.FC = () => {
             accessibilityLabel="Merchant or transaction description"
           />
 
-          <View style={styles.mlPreviewBox}>
+          <View style={styles.mlPreviewBox} accessibilityLiveRegion="polite">
             <View style={styles.mlHeaderRow}>
               <Ionicons name="sparkles" size={15} color={COLORS.emerald} />
               <Text style={styles.mlTitle}>ML Auto-Tag Preview</Text>

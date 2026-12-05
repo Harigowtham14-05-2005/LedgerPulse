@@ -197,6 +197,7 @@ export const ReportsSettingsScreen: React.FC = () => {
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel="Export PDF statement"
+              accessibilityHint="Generates and opens or shares a printable 30-day PDF ledger statement"
             >
               <Ionicons name="download-outline" size={16} color={COLORS.navy} />
               <Text style={styles.pdfBtnText}>Export PDF Statement</Text>
@@ -207,6 +208,7 @@ export const ReportsSettingsScreen: React.FC = () => {
               activeOpacity={0.85}
               accessibilityRole="button"
               accessibilityLabel="Share or download CSV statement"
+              accessibilityHint="Exports all ledger transactions as a CSV spreadsheet"
             >
               <Ionicons name="share-outline" size={16} color={COLORS.textInverse} />
               <Text style={styles.csvBtnText}>Share CSV</Text>
