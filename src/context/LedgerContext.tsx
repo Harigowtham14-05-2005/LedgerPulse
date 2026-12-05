@@ -45,6 +45,14 @@ import {
   mlAutoTag,
   type MlTagResult,
 } from '../utils/ledgerAnalytics';
+import {
+  buildAnomalyAlert,
+  buildOutboxItem,
+  buildTransactionRecord,
+  computeLedgerSummaries,
+  findDuplicateTransaction,
+  resolveTierForMode,
+} from '../utils/ledgerStateHelpers';
 
 export type { MlTagResult };
 
@@ -162,13 +170,7 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
     setTeenDailyCap(profile.teenDailyCap);
     setOfflineEnabled(profile.offlineEnabled);
     setDuplicateGuardEnabled(profile.duplicateGuardEnabled);
-    if (profile.startingMode === 'family_gate') {
-      setActiveTier('family');
-    } else if (profile.startingMode === 'msme_only') {
-      setActiveTier('msme');
-    } else {
-      setActiveTier('personal');
-    }
+    setActiveTier(resolveTierForMode(profile.startingMode));
   };
 
   const saveOnboardingProfile = async (overrides?: Partial<UserProfile>) => {
@@ -352,65 +354,50 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
     const trimmedMerchant = input.merchant.trim() || 'Quick UPI Entry';
     const tag = mlAutoTag(trimmedMerchant, input.tier);
 
-    // 5-min duplicate hash guard check
-    if (duplicateGuardEnabled) {
-      const hasDuplicate = transactions.some(
-        (tx) =>
-          tx.merchant.toLowerCase() === trimmedMerchant.toLowerCase() &&
-          tx.amount === input.amount &&
-          tx.tier === input.tier
+    if (
+      duplicateGuardEnabled &&
+      findDuplicateTransaction(transactions, trimmedMerchant, input.amount, input.tier)
+    ) {
+      const dupAlert = buildAnomalyAlert(
+        'duplicate_hash',
+        'Duplicate Bill Blocked',
+        trimmedMerchant,
+        input.amount,
+        '5-min duplicate hash matched prior entry'
       );
-      if (hasDuplicate) {
-        const alertId = `anom-${Date.now()}`;
-        const dupAlert: AnomalyAlert = {
-          id: alertId,
-          kind: 'duplicate_hash',
-          title: 'Duplicate Bill Blocked',
-          amount: input.amount,
-          merchant: trimmedMerchant,
-          reason: '5-min duplicate hash matched prior entry',
-          timestamp: 'Just now',
-          status: 'pending',
-        };
-        setAnomalies((prev) => [dupAlert, ...prev]);
-        void supabaseService.upsertAnomaly(dupAlert, userProfile?.id);
-        return {
-          status: 'blocked_duplicate',
-          message: `5-min duplicate hash detected for ${trimmedMerchant} (₹${input.amount.toLocaleString('en-IN')}). Sent to AI Guard.`,
-          uuid,
-        };
-      }
+      setAnomalies((prev) => [dupAlert, ...prev]);
+      void supabaseService.upsertAnomaly(dupAlert, userProfile?.id);
+      return {
+        status: 'blocked_duplicate',
+        message: `5-min duplicate hash detected for ${trimmedMerchant} (₹${input.amount.toLocaleString('en-IN')}). Sent to AI Guard.`,
+        uuid,
+      };
     }
 
-    // Isolation Forest anomaly check for large unexpected expenses
-    let flaggedAlert: AnomalyAlert | null = null;
-    if (input.type === 'expense' && input.amount >= CLIENT_ANOMALY_THRESHOLD_INR) {
-      const alertId = `anom-${Date.now()}`;
-      flaggedAlert = {
-        id: alertId,
-        kind: 'isolation_forest',
-        title: 'Isolation Forest Anomaly',
-        amount: input.amount,
-        merchant: trimmedMerchant,
-        reason: '3.2σ above 30-day spending baseline',
-        timestamp: 'Just now',
-        status: 'pending',
-      };
-      setAnomalies((prev) => [flaggedAlert!, ...prev]);
+    const isLargeExpense =
+      input.type === 'expense' && input.amount >= CLIENT_ANOMALY_THRESHOLD_INR;
+    const flaggedAlert = isLargeExpense
+      ? buildAnomalyAlert(
+          'isolation_forest',
+          'Isolation Forest Anomaly',
+          trimmedMerchant,
+          input.amount,
+          '3.2σ above 30-day spending baseline'
+        )
+      : null;
+    if (flaggedAlert) {
+      setAnomalies((prev) => [flaggedAlert, ...prev]);
     }
 
     if (isOffline && offlineEnabled) {
-      const newOutbox: OutboxItem = {
-        id: `out-${Date.now()}`,
+      const newOutbox = buildOutboxItem(
         uuid,
-        title: trimmedMerchant,
-        tier: input.tier,
-        type: input.type,
-        amount: input.amount,
-        paymentMethod: input.paymentMethod,
-        createdAt: 'Offline • Just now',
-        status: 'queued',
-      };
+        trimmedMerchant,
+        input.tier,
+        input.type,
+        input.amount,
+        input.paymentMethod
+      );
       enqueueOutboxItem(newOutbox);
       setOutboxQueue((prev) => [newOutbox, ...prev]);
       return {
@@ -420,19 +407,15 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
       };
     }
 
-    const newTx: Transaction = {
-      id: `tx-${Date.now()}`,
+    const newTx = buildTransactionRecord(
       uuid,
-      tier: input.tier,
-      type: input.type,
-      merchant: trimmedMerchant,
-      category: tag.category,
-      mlConfidence: tag.confidence,
-      amount: input.amount,
-      paymentMethod: input.paymentMethod,
-      timestamp: 'Just now',
-      status: 'synced',
-    };
+      input.tier,
+      input.type,
+      trimmedMerchant,
+      input.amount,
+      input.paymentMethod,
+      tag
+    );
     saveLocalTransaction(newTx);
     setTransactions((prev) => [newTx, ...prev]);
 
@@ -670,81 +653,19 @@ export const LedgerProvider: React.FC<{ children: React.ReactNode }> = ({
     );
   };
 
-  const personalIncome = useMemo(() => {
-    return transactions
-      .filter((t) => t.tier === 'personal' && t.type === 'income')
-      .reduce((sum, t) => sum + t.amount, 0);
-  }, [transactions]);
-
-  const personalExpense = useMemo(() => {
-    return transactions
-      .filter((t) => t.tier === 'personal' && t.type === 'expense')
-      .reduce((sum, t) => sum + t.amount, 0);
-  }, [transactions]);
-
-  const personalNetBalance = personalIncome - personalExpense;
-
-  const familyIncome = useMemo(() => {
-    return transactions
-      .filter((t) => t.tier === 'family' && t.type === 'income')
-      .reduce((sum, t) => sum + t.amount, 0);
-  }, [transactions]);
-
-  const familyExpense = useMemo(() => {
-    return transactions
-      .filter((t) => t.tier === 'family' && t.type === 'expense')
-      .reduce((sum, t) => sum + t.amount, 0);
-  }, [transactions]);
-
-  const familyNetBalance = familyIncome - familyExpense;
-
-  const msmeNetBalance = useMemo(() => {
-    return transactions
-      .filter((t) => t.tier === 'msme')
-      .reduce(
-        (sum, t) => (t.type === 'income' ? sum + t.amount : sum - t.amount),
-        0
-      );
-  }, [transactions]);
-
-  const msmeDailySales = useMemo(() => {
-    return transactions
-      .filter((t) => t.tier === 'msme' && t.type === 'income')
-      .reduce((sum, t) => sum + t.amount, 0);
-  }, [transactions]);
-
-  const msmeStockRestock = useMemo(() => {
-    return transactions
-      .filter(
-        (t) =>
-          t.tier === 'msme' &&
-          t.type === 'expense' &&
-          t.paymentMethod !== 'Credit (AR/AP)'
-      )
-      .reduce((sum, t) => sum + t.amount, 0);
-  }, [transactions]);
-
-  const msmeReceivables = useMemo(() => {
-    return transactions
-      .filter(
-        (t) =>
-          t.tier === 'msme' &&
-          t.type === 'income' &&
-          t.paymentMethod === 'Credit (AR/AP)'
-      )
-      .reduce((sum, t) => sum + t.amount, 0);
-  }, [transactions]);
-
-  const msmePayables = useMemo(() => {
-    return transactions
-      .filter(
-        (t) =>
-          t.tier === 'msme' &&
-          t.type === 'expense' &&
-          t.paymentMethod === 'Credit (AR/AP)'
-      )
-      .reduce((sum, t) => sum + t.amount, 0);
-  }, [transactions]);
+  const {
+    personalIncome,
+    personalExpense,
+    personalNetBalance,
+    familyIncome,
+    familyExpense,
+    familyNetBalance,
+    msmeNetBalance,
+    msmeDailySales,
+    msmeStockRestock,
+    msmeReceivables,
+    msmePayables,
+  } = useMemo(() => computeLedgerSummaries(transactions), [transactions]);
 
   const insights = useMemo<FinancialInsight[]>(
     () => computeFinancialInsights(transactions, budgets, savingsGoals),

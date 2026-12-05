@@ -92,7 +92,24 @@ class LedgerMlEngine:
         combined_hours = np.concatenate([self._base_hours, extra_hours])
         self._fit_isolation_forest(combined_amounts, combined_hours)
 
+    def _extract_matched_tokens(self, cleaned: str) -> List[str]:
+        """Return up to 6 matched word n-grams from the TF-IDF FeatureUnion."""
+        if not hasattr(self.vectorizer, "transformer_list"):
+            return []
+        word_vec = self.vectorizer.transformer_list[0][1]
+        word_mat = word_vec.transform([cleaned])
+        word_names = word_vec.get_feature_names_out()
+        return [str(word_names[c]) for c in word_mat.nonzero()[1]][:6]
+
+    @staticmethod
+    def _tier_default_category(tier: str) -> str:
+        """Return default fallback category for a given ledger tier."""
+        return {"msme": "Shop Operations", "family": "Family Shared"}.get(
+            tier, "General Spend"
+        )
+
     def autotag(self, merchant: str, tier: str = "personal") -> Dict[str, object]:
+        """Classify merchant text via TF-IDF + LogisticRegression with regex fallback."""
         cleaned = (merchant or "").strip().lower()
         if not cleaned:
             return {
@@ -103,8 +120,7 @@ class LedgerMlEngine:
                 "top_predictions": [],
             }
 
-        vec = self.vectorizer.transform([cleaned])
-        probs = self.classifier.predict_proba(vec)[0]
+        probs = self.classifier.predict_proba(self.vectorizer.transform([cleaned]))[0]
         top_indices = np.argsort(probs)[::-1][:3]
         top_predictions = [
             {
@@ -113,26 +129,18 @@ class LedgerMlEngine:
             }
             for i in top_indices
         ]
-
-        # Extract readable word n-gram matches from the first FeatureUnion transformer
-        matched_tokens: List[str] = []
-        if hasattr(self.vectorizer, "transformer_list"):
-            word_vec = self.vectorizer.transformer_list[0][1]
-            word_mat = word_vec.transform([cleaned])
-            word_names = word_vec.get_feature_names_out()
-            matched_tokens = [str(word_names[c]) for c in word_mat.nonzero()[1]][:6]
+        matched_tokens = self._extract_matched_tokens(cleaned)
 
         best_idx = int(top_indices[0])
         best_prob = float(probs[best_idx])
         best_label = str(self.classifier.classes_[best_idx])
 
         if best_prob >= ML_CONFIDENCE_THRESHOLD:
-            display_conf = min(99, max(84, int(round(75 + best_prob * 24))))
             if best_label == "Counter Revenue" and tier == "personal":
                 best_label = "Primary Income"
             return {
                 "category": best_label,
-                "confidence": display_conf,
+                "confidence": min(99, max(84, int(round(75 + best_prob * 24)))),
                 "method": "ML (TF-IDF)",
                 "matched_tokens": matched_tokens,
                 "top_predictions": top_predictions,
@@ -140,25 +148,17 @@ class LedgerMlEngine:
 
         for pattern, category in REGEX_FALLBACKS:
             if re.search(pattern, cleaned):
-                if category == "Counter Revenue" and tier == "personal":
-                    category = "Primary Income"
+                resolved = "Primary Income" if category == "Counter Revenue" and tier == "personal" else category
                 return {
-                    "category": category,
+                    "category": resolved,
                     "confidence": 88,
                     "method": "Regex Fallback",
                     "matched_tokens": matched_tokens,
                     "top_predictions": top_predictions,
                 }
 
-        fallback = (
-            "Shop Operations"
-            if tier == "msme"
-            else "Family Shared"
-            if tier == "family"
-            else "General Spend"
-        )
         return {
-            "category": fallback,
+            "category": self._tier_default_category(tier),
             "confidence": 82,
             "method": "Regex Fallback",
             "matched_tokens": matched_tokens,
